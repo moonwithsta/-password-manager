@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>密码管理器</title>
+
+<!-- PWA Manifest -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#4f6ef7">
+
+<!-- iOS PWA 支持 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="密码管家">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+/* ========== 基础与变量 ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #f0f2f5;
+  --surface:   #ffffff;
+  --border:    #e5e7eb;
+  --text:      #1f2937;
+  --text-dim:  #6b7280;
+  --primary:   #4f6ef7;
+  --primary-hover: #3b54e6;
+  --danger:    #ef4444;
+  --danger-hover:#dc2626;
+  --success:   #10b981;
+  --radius:    10px;
+  --shadow:    0 1px 3px rgba(0,0,0,0.08), 0 1px 6px rgba(0,0,0,0.04);
+  --shadow-lg: 0 4px 16px rgba(0,0,0,0.12);
+  --transition: 0.2s ease;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 16px;
+}
+
+#app {
+  width: 100%;
+  max-width: 900px;
+  min-height: calc(100vh - 32px);
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ========== 顶部工具栏 ========== */
+#toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfc;
+}
+#toolbar h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.toolbar-actions { display: flex; gap: 8px; }
+
+.btn {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: background var(--transition), border var(--transition);
+  white-space: nowrap;
+}
+.btn:hover { background: #f3f4f6; }
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-danger { color: var(--danger); border-color: var(--danger); }
+.btn-danger:hover { background: #fef2f2; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.btn-icon {
+  width: 32px; height: 32px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 16px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+  transition: background var(--transition);
+}
+.btn-icon:hover { background: #f3f4f6; }
+
+/* ========== 搜索栏 ========== */
+#search-bar {
+  display: flex;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+}
+#search-bar input {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-family: var(--font);
+  background: #f9fafb;
+  outline: none;
+  transition: border var(--transition), box-shadow var(--transition);
+}
+#search-bar input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79,110,247,0.12);
+}
+#btn-clear-search {
+  width: 28px; height: 28px;
+  border: none; background: none;
+  font-size: 18px; color: var(--text-dim); cursor: pointer;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  transition: background var(--transition);
+}
+#btn-clear-search:hover { background: #e5e7eb; }
+#btn-clear-search.hidden { visibility: hidden; }
+
+/* ========== 主内容区 ========== */
+#content {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* --- 左侧列表 --- */
+#sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: #fafbfc;
+}
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 13px;
+}
+#entry-list {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.entry-item {
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 14px;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background var(--transition);
+  display: flex; align-items: center; gap: 8px;
+  user-select: none;
+}
+.entry-item::before {
+  content: '';
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #d1d5db;
+  flex-shrink: 0;
+}
+.entry-item:hover { background: #eef2ff; }
+.entry-item.active { background: #e0e7ff; color: var(--primary); font-weight: 600; }
+.entry-item.active::before { background: var(--primary); }
+
+.empty-state {
+  padding: 40px 14px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* --- 右侧详情 --- */
+#detail-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 24px 28px;
+}
+
+.detail-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.detail-field {
+  margin-bottom: 18px;
+}
+.detail-field label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.detail-field .value {
+  font-size: 15px;
+  word-break: break-all;
+}
+.detail-field .value.masked { letter-spacing: 2px; }
+
+.detail-password-row {
+  display: flex; align-items: center; gap: 10px;
+}
+.detail-password-row .value { flex: 1; }
+
+.detail-actions {
+  display: flex; gap: 10px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* ========== 返回按钮（仅手机端） ========== */
+.mobile-only { display: none; }
+#btn-back {
+  align-self: flex-start;
+  margin-bottom: 16px;
+}
+
+/* ========== 弹窗 ========== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.modal-overlay:not(.hidden) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.modal {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 24px;
+  width: 380px;
+  max-width: 90vw;
+  transform: translateY(-12px);
+  transition: transform 0.2s ease;
+}
+.modal-overlay:not(.hidden) .modal {
+  transform: translateY(0);
+}
+.modal h2 {
+  font-size: 16px;
+  margin-bottom: 18px;
+}
+
+.form-group {
+  margin-bottom: 14px;
+}
+.form-group label {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+.form-group input[type="text"],
+.form-group input[type="password"] {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: var(--font);
+  outline: none;
+  transition: border var(--transition);
+}
+.form-group input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79,110,247,0.1);
+}
+
+.password-input-row {
+  display: flex; gap: 6px;
+}
+.password-input-row input { flex: 1; }
+
+.modal-actions {
+  display: flex; gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+/* 密码生成器 */
+.gen-options {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  margin-bottom: 14px;
+}
+.gen-options label {
+  font-size: 13px;
+  display: flex; align-items: center; gap: 4px;
+  cursor: pointer;
+}
+.gen-range {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 14px;
+}
+.gen-range input[type="range"] { flex: 1; }
+.gen-range span { font-weight: 600; min-width: 24px; text-align: center; }
+
+.gen-output {
+  display: flex; gap: 8px;
+  margin-bottom: 14px;
+}
+.gen-output input {
+  flex: 1; padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px; font-size: 15px;
+  font-family: "SF Mono", "Consolas", monospace;
+  background: #f9fafb;
+  outline: none;
+}
+
+/* ========== Toast ========== */
+#toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(80px);
+  background: #1f2937;
+  color: #fff;
+  padding: 10px 22px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-family: var(--font);
+  z-index: 2000;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+#toast:not(.hidden) {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ========== 响应式 — 手机端 ========== */
+@media (max-width: 768px) {
+  body { padding: 0; }
+  #app { max-width: 100%; min-height: 100vh; border-radius: 0; box-shadow: none; }
+
+  #toolbar { padding: 10px 14px; }
+  #toolbar h1 { font-size: 16px; }
+  #search-bar { padding: 8px 14px; }
+
+  .mobile-only { display: inline-flex; }
+
+  #content {
+    position: relative;
+    overflow: hidden;
+  }
+  #sidebar, #detail-panel {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+    will-change: transform, opacity;
+  }
+  #sidebar { z-index: 1; }
+  #detail-panel { z-index: 2; background: var(--surface); }
+
+  /* 列表视图：详情在右侧隐藏 */
+  .view-list #sidebar  { transform: translateX(0); opacity: 1; }
+  .view-list #detail-panel { transform: translateX(100%); opacity: 0; pointer-events: none; }
+
+  /* 详情视图：列表在左侧隐藏 */
+  .view-detail #sidebar { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+  .view-detail #detail-panel { transform: translateX(0); opacity: 1; }
+
+  .detail-actions { flex-wrap: wrap; }
+  .detail-actions .btn { flex: 1; min-width: 80px; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- ====== 顶部工具栏 ====== -->
+  <header id="toolbar">
+    <h1>🔐 密码管理器</h1>
+    <div class="toolbar-actions">
+      <button class="btn btn-sm btn-primary" id="btn-install" style="display:none;">📲 安装 App</button>
+      <button class="btn btn-sm" id="btn-import">导入</button>
+      <button class="btn btn-sm" id="btn-export">导出</button>
+      <button class="btn btn-sm btn-primary" id="btn-open-gen">生成密码</button>
+    </div>
+  </header>
+
+  <!-- ====== 搜索栏 ====== -->
+  <div id="search-bar">
+    <input type="text" id="search-input" placeholder="🔍  搜索软件名或账号...">
+    <button id="btn-clear-search" class="hidden" title="清除">✕</button>
+  </div>
+
+  <!-- ====== 主内容区 ====== -->
+  <main id="content">
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <span>软件列表</span>
+        <button class="btn btn-sm btn-primary" id="btn-add">＋ 添加</button>
+      </div>
+      <ul id="entry-list"></ul>
+    </aside>
+
+    <section id="detail-panel">
+      <button class="btn btn-sm mobile-only" id="btn-back">← 返回列表</button>
+      <div id="detail-empty" class="detail-placeholder">请从左侧列表选择一条记录</div>
+      <div id="detail-content" style="display:none;">
+        <div class="detail-field">
+          <label>软件名</label>
+          <div class="value" id="detail-software"></div>
+        </div>
+        <div class="detail-field">
+          <label>账号</label>
+          <div class="value" id="detail-account"></div>
+        </div>
+        <div class="detail-field">
+          <label>密码</label>
+          <div class="detail-password-row">
+            <div class="value masked" id="detail-password"></div>
+            <button class="btn btn-sm" id="btn-toggle-pwd">显示</button>
+          </div>
+        </div>
+        <div class="detail-actions">
+          <button class="btn btn-primary" id="btn-copy">📋 复制密码</button>
+          <button class="btn" id="btn-edit">✏️ 编辑</button>
+          <button class="btn btn-danger" id="btn-delete">🗑 删除</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ====== 添加/编辑弹窗 ====== -->
+<div id="modal-form" class="modal-overlay hidden">
+  <div class="modal">
+    <h2 id="modal-form-title">添加记录</h2>
+    <div class="form-group">
+      <label>软件名</label>
+      <input type="text" id="modal-software" placeholder="例如：微信">
+    </div>
+    <div class="form-group">
+      <label>账号</label>
+      <input type="text" id="modal-account" placeholder="例如：user@example.com">
+    </div>
+    <div class="form-group">
+      <label>密码</label>
+      <div class="password-input-row">
+        <input type="password" id="modal-password" placeholder="输入密码">
+        <button type="button" class="btn btn-sm" id="modal-toggle-pwd">显示</button>
+        <button type="button" class="btn btn-sm" id="modal-gen-fill">生成</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="modal-cancel-form">取消</button>
+      <button class="btn btn-primary" id="modal-ok-form">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== 密码生成器弹窗 ====== -->
+<div id="modal-gen" class="modal-overlay hidden">
+  <div class="modal">
+    <h2>密码生成器</h2>
+    <div class="gen-range">
+      <label>长度：</label>
+      <input type="range" id="gen-length" min="8" max="32" value="16">
+      <span id="gen-length-val">16</span>
+    </div>
+    <div class="gen-options">
+      <label><input type="checkbox" id="gen-upper" checked> 大写字母</label>
+      <label><input type="checkbox" id="gen-lower" checked> 小写字母</label>
+      <label><input type="checkbox" id="gen-digits" checked> 数字</label>
+      <label><input type="checkbox" id="gen-symbols" checked> 符号</label>
+    </div>
+    <div class="gen-output">
+      <input type="text" id="gen-result" readonly placeholder="点击「生成」按钮">
+      <button class="btn btn-primary btn-sm" id="gen-copy">复制</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="gen-use">使用此密码</button>
+      <button class="btn btn-primary" id="gen-generate">🔄 生成新密码</button>
+      <button class="btn" id="modal-cancel-gen">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== 删除确认弹窗 ====== -->
+<div id="modal-confirm" class="modal-overlay hidden">
+  <div class="modal">
+    <h2>确认删除</h2>
+    <p style="margin-bottom:18px;font-size:14px;color:var(--text-dim);" id="confirm-message">确定要删除这条记录吗？此操作不可撤销。</p>
+    <div class="modal-actions">
+      <button class="btn" id="confirm-no">取消</button>
+      <button class="btn btn-danger" id="confirm-yes">删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== Toast ====== -->
+<div id="toast" class="hidden"></div>
+
+<!-- ====== 隐藏文件导入 ====== -->
+<input type="file" id="import-file" accept=".json" hidden>
+
+<script>
+(function() {
+  'use strict';
+
+  // ==================== 工具函数 ====================
+  function generateUUID() {
+    if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+    return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      var r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
+
+  function generatePassword(length, useUpper, useLower, useDigits, useSymbols) {
+    var charset = '';
+    if (useUpper) charset += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if (useLower) charset += 'abcdefghijklmnopqrstuvwxyz';
+    if (useDigits) charset += '0123456789';
+    if (useSymbols) charset += '!@#$%^&*()_+-=[]{}|;:,.<>?';
+    if (!charset) return '';
+    var arr = new Uint32Array(length);
+    crypto.getRandomValues(arr);
+    var result = '';
+    for (var i = 0; i < length; i++) result += charset[arr[i] % charset.length];
+    return result;
+  }
+
+  // ==================== Store ====================
+  var Store = {
+    KEY: 'password-manager-data',
+
+    load: function() {
+      var raw = localStorage.getItem(this.KEY);
+      if (!raw) return { entries: [] };
+      try {
+        var data = JSON.parse(raw);
+        if (!data.entries || !Array.isArray(data.entries)) return { entries: [] };
+        return data;
+      } catch(e) {
+        return { entries: [] };
+      }
+    },
+
+    save: function(data) {
+      try {
+        localStorage.setItem(this.KEY, JSON.stringify(data, null, 2));
+      } catch(e) {
+        showToast('存储空间不足，请导出数据备份后清理部分记录', 4000);
+      }
+    },
+
+    exportJSON: function(data) {
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'password-manager-' + new Date().toISOString().slice(0,10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('导出成功');
+    },
+
+    importJSON: function(file) {
+      return new Promise(function(resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function() {
+          try {
+            var data = JSON.parse(reader.result);
+            if (!data.entries || !Array.isArray(data.entries)) {
+              throw new Error('格式不正确');
+            }
+            // 规范化条目，补全缺失字段
+            data.entries = data.entries.map(function(e) {
+              return {
+                id: e.id || generateUUID(),
+                software: String(e.software || ''),
+                account: String(e.account || ''),
+                password: String(e.password || ''),
+                created_at: e.created_at || new Date().toISOString(),
+                updated_at: e.updated_at || new Date().toISOString()
+              };
+            });
+            resolve(data);
+          } catch(e) { reject(e); }
+        };
+        reader.onerror = function() { reject(new Error('读取文件失败')); };
+        reader.readAsText(file);
+      });
+    },
+  };
+
+  // ==================== State ====================
+  var State = {
+    data: Store.load(),
+    selectedId: null,
+    filterText: '',
+    passwordVisible: false,
+    clipboardTimer: null,
+    currentView: 'list', // mobile only
+    _listeners: [],
+
+    subscribe: function(fn) { this._listeners.push(fn); },
+    notify: function() { var s = this; this._listeners.forEach(function(fn) { fn(s); }); },
+
+    setFilter: function(text) { this.filterText = text; this.notify(); },
+    select: function(id) { this.selectedId = id; this.passwordVisible = false; this.notify(); },
+    togglePassword: function() { this.passwordVisible = !this.passwordVisible; this.notify(); },
+    switchView: function(view) { this.currentView = view; this.notify(); },
+
+    getFilteredEntries: function() {
+      var keyword = this.filterText.toLowerCase().trim();
+      if (!keyword) return this.data.entries;
+      var entries = this.data.entries;
+      var result = [];
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].software.toLowerCase().indexOf(keyword) !== -1 ||
+            entries[i].account.toLowerCase().indexOf(keyword) !== -1) {
+          result.push(entries[i]);
+        }
+      }
+      return result;
+    },
+
+    getSelectedEntry: function() {
+      var entries = this.data.entries;
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].id === this.selectedId) return entries[i];
+      }
+      return null;
+    },
+
+    addEntry: function(software, account, password) {
+      var entry = {
+        id: generateUUID(),
+        software: software,
+        account: account,
+        password: password,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      this.data.entries.push(entry);
+      Store.save(this.data);
+      this.filterText = '';
+      this.selectedId = entry.id;
+      this.notify();
+    },
+
+    updateEntry: function(id, software, account, password) {
+      var entry = this.getEntryById(id);
+      if (!entry) return;
+      entry.software = software;
+      entry.account = account;
+      entry.password = password;
+      entry.updated_at = new Date().toISOString();
+      Store.save(this.data);
+      this.notify();
+    },
+
+    getEntryById: function(id) {
+      var entries = this.data.entries;
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].id === id) return entries[i];
+      }
+      return null;
+    },
+
+    deleteEntry: function(id) {
+      this.data.entries = this.data.entries.filter(function(e) { return e.id !== id; });
+      Store.save(this.data);
+      if (this.selectedId === id) this.selectedId = null;
+      this.notify();
+    },
+  };
+
+  // ==================== DOM 引用 ====================
+  var $ = function(id) { return document.getElementById(id); };
+
+  var els = {
+    entryList: $('entry-list'),
+    searchInput: $('search-input'),
+    btnClearSearch: $('btn-clear-search'),
+    detailEmpty: $('detail-empty'),
+    detailContent: $('detail-content'),
+    detailSoftware: $('detail-software'),
+    detailAccount: $('detail-account'),
+    detailPassword: $('detail-password'),
+    btnTogglePwd: $('btn-toggle-pwd'),
+    modalForm: $('modal-form'),
+    modalFormTitle: $('modal-form-title'),
+    modalSoftware: $('modal-software'),
+    modalAccount: $('modal-account'),
+    modalPassword: $('modal-password'),
+    modalTogglePwd: $('modal-toggle-pwd'),
+    modalGen: $('modal-gen'),
+    toast: $('toast'),
+    confirmMessage: $('confirm-message'),
+  };
+
+  // ==================== Render ====================
+  function render(state) {
+    renderList(state);
+    renderDetail(state);
+    renderViewSwitch(state);
+    // 搜索清除按钮
+    if (state.filterText) {
+      els.btnClearSearch.classList.remove('hidden');
+    } else {
+      els.btnClearSearch.classList.add('hidden');
+    }
+  }
+
+  function renderList(state) {
+    var list = els.entryList;
+    var entries = state.getFilteredEntries();
+    list.innerHTML = '';
+
+    if (entries.length === 0) {
+      var li = document.createElement('li');
+      li.className = 'empty-state';
+      li.textContent = state.filterText ? '没有匹配的记录' : '暂无记录，点击 ＋ 添加第一条';
+      list.appendChild(li);
+      return;
+    }
+
+    entries.forEach(function(entry) {
+      var li = document.createElement('li');
+      li.textContent = entry.software;
+      li.className = 'entry-item';
+      if (entry.id === state.selectedId) li.classList.add('active');
+      li.addEventListener('click', function() {
+        State.select(entry.id);
+        if (isMobile()) State.switchView('detail');
+      });
+      list.appendChild(li);
+    });
+  }
+
+  function renderDetail(state) {
+    var entry = state.getSelectedEntry();
+    if (!entry) {
+      els.detailEmpty.style.display = '';
+      els.detailContent.style.display = 'none';
+      return;
+    }
+    els.detailEmpty.style.display = 'none';
+    els.detailContent.style.display = '';
+
+    els.detailSoftware.textContent = entry.software;
+    els.detailAccount.textContent = entry.account;
+
+    if (state.passwordVisible) {
+      els.detailPassword.textContent = entry.password;
+      els.detailPassword.classList.remove('masked');
+      els.btnTogglePwd.textContent = '隐藏';
+    } else {
+      var len = entry.password.length;
+      els.detailPassword.textContent = '●'.repeat(Math.min(len, 16));
+      els.detailPassword.classList.add('masked');
+      els.btnTogglePwd.textContent = '显示';
+    }
+  }
+
+  function renderViewSwitch(state) {
+    var content = $('content');
+    if (isMobile()) {
+      content.className = state.currentView === 'detail' ? 'view-detail' : 'view-list';
+    } else {
+      content.className = '';
+    }
+  }
+
+  function isMobile() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  // ==================== Modal 管理 ====================
+  function openModal(id) { $(id).classList.remove('hidden'); }
+  function closeModal(id) { $(id).classList.add('hidden'); }
+  function closeAllModals() {
+    closeModal('modal-form');
+    closeModal('modal-gen');
+    closeModal('modal-confirm');
+  }
+
+  // ==================== Toast ====================
+  var toastTimer;
+  function showToast(msg, duration) {
+    duration = duration || 2500;
+    var el = els.toast;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { el.classList.add('hidden'); }, duration);
+  }
+
+  // ==================== 剪贴板 ====================
+  function copyToClipboard(text) {
+    // 优先使用 Clipboard API
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function() {
+        return true;
+      }).catch(function() {
+        return fallbackCopy(text);
+      });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    var textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return true;
+    } catch(e) {
+      document.body.removeChild(textarea);
+      return false;
+    }
+  }
+
+  // ==================== 操作处理 ====================
+
+  // --- 添加记录 ---
+  var editingId = null;
+
+  function openAddModal() {
+    editingId = null;
+    els.modalFormTitle.textContent = '添加记录';
+    els.modalSoftware.value = '';
+    els.modalAccount.value = '';
+    els.modalPassword.value = '';
+    els.modalPassword.type = 'password';
+    els.modalTogglePwd.textContent = '显示';
+    openModal('modal-form');
+    els.modalSoftware.focus();
+  }
+
+  function openEditModal() {
+    var entry = State.getSelectedEntry();
+    if (!entry) {
+      showToast('请先在列表中选择一条记录');
+      return;
+    }
+    editingId = entry.id;
+    els.modalFormTitle.textContent = '编辑记录';
+    els.modalSoftware.value = entry.software;
+    els.modalAccount.value = entry.account;
+    els.modalPassword.value = entry.password;
+    els.modalPassword.type = 'password';
+    els.modalTogglePwd.textContent = '显示';
+    openModal('modal-form');
+    els.modalSoftware.focus();
+  }
+
+  function submitForm() {
+    var software = els.modalSoftware.value.trim();
+    var account = els.modalAccount.value.trim();
+    var password = els.modalPassword.value.trim();
+
+    if (!software) { showToast('请输入软件名'); return; }
+    if (!account) { showToast('请输入账号'); return; }
+    if (!password) { showToast('请输入密码'); return; }
+
+    if (editingId) {
+      State.updateEntry(editingId, software, account, password);
+      showToast('记录已更新');
+    } else {
+      State.addEntry(software, account, password);
+      showToast('记录已添加');
+    }
+    closeModal('modal-form');
+    editingId = null;
+  }
+
+  // --- 删除记录 ---
+  var confirmCallback = null;
+
+  function openDeleteConfirm() {
+    if (!State.selectedId) {
+      showToast('请先在列表中选择一条记录');
+      return;
+    }
+    confirmCallback = function() {
+      State.deleteEntry(State.selectedId);
+      showToast('记录已删除');
+    };
+    openModal('modal-confirm');
+  }
+
+  // --- 复制密码 ---
+  function copyPassword() {
+    var entry = State.getSelectedEntry();
+    if (!entry) {
+      showToast('请先在列表中选择一条记录');
+      return;
+    }
+    copyToClipboard(entry.password).then(function(ok) {
+      if (ok !== false) {
+        showToast('密码已复制（30秒后自动清除）', 3000);
+        $('toolbar').querySelector('h1').textContent = '🔐 密码已复制';
+      } else {
+        showToast('复制失败，请手动复制');
+        return;
+      }
+      // 30秒后清除
+      if (State.clipboardTimer) clearTimeout(State.clipboardTimer);
+      State.clipboardTimer = setTimeout(function() {
+        copyToClipboard('');
+        $('toolbar').querySelector('h1').textContent = '🔐 密码管理器';
+        State.clipboardTimer = null;
+      }, 30000);
+    });
+  }
+
+  // --- 导入 ---
+  function handleImport(e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    showToast('正在导入...');
+    Store.importJSON(file).then(function(data) {
+      confirmCallback = function() {
+        State.data = data;
+        Store.save(data);
+        State.selectedId = null;
+        State.filterText = '';
+        State.notify();
+        showToast('导入成功');
+      };
+      confirmCallback();
+      closeModal('modal-confirm');
+    }).catch(function() {
+      showToast('导入失败：文件格式不正确');
+    });
+    e.target.value = '';
+  }
+
+  // --- 密码生成器 ---
+  function genAndFill() {
+    var len = parseInt($('gen-length').value, 10);
+    var upper = $('gen-upper').checked;
+    var lower = $('gen-lower').checked;
+    var digits = $('gen-digits').checked;
+    var symbols = $('gen-symbols').checked;
+
+    if (!upper && !lower && !digits && !symbols) {
+      showToast('请至少选择一种字符类型');
+      return;
+    }
+    var pwd = generatePassword(len, upper, lower, digits, symbols);
+    $('gen-result').value = pwd;
+  }
+
+  function genAndCopy() {
+    var pwd = $('gen-result').value;
+    if (!pwd) {
+      genAndFill();
+      pwd = $('gen-result').value;
+    }
+    copyToClipboard(pwd).then(function(ok) {
+      if (ok !== false) showToast('密码已复制');
+      else showToast('复制失败');
+    });
+  }
+
+  function useGeneratedPassword() {
+    var pwd = $('gen-result').value;
+    if (!pwd) {
+      genAndFill();
+      pwd = $('gen-result').value;
+    }
+    // 如果表单弹窗开着，填入表单；否则复制到剪贴板
+    if (!$('modal-form').classList.contains('hidden')) {
+      els.modalPassword.value = pwd;
+      els.modalPassword.type = 'text';
+      els.modalTogglePwd.textContent = '隐藏';
+      closeModal('modal-gen');
+      els.modalPassword.focus();
+    } else {
+      copyToClipboard(pwd).then(function(ok) {
+        showToast(ok !== false ? '密码已复制到剪贴板' : '复制失败');
+      });
+      closeModal('modal-gen');
+    }
+  }
+
+  // ==================== 事件绑定 ====================
+  function bindEvents() {
+    // 搜索
+    els.searchInput.addEventListener('input', function() {
+      State.setFilter(this.value);
+    });
+    els.searchInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { this.value = ''; State.setFilter(''); }
+    });
+    els.btnClearSearch.addEventListener('click', function() {
+      els.searchInput.value = '';
+      State.setFilter('');
+      els.searchInput.focus();
+    });
+
+    // 添加
+    $('btn-add').addEventListener('click', openAddModal);
+
+    // 详情操作
+    els.btnTogglePwd.addEventListener('click', function() { State.togglePassword(); });
+    $('btn-copy').addEventListener('click', copyPassword);
+    $('btn-edit').addEventListener('click', openEditModal);
+    $('btn-delete').addEventListener('click', openDeleteConfirm);
+
+    // 表单弹窗
+    $('modal-ok-form').addEventListener('click', submitForm);
+    $('modal-cancel-form').addEventListener('click', function() { closeModal('modal-form'); });
+    els.modalTogglePwd.addEventListener('click', function() {
+      if (els.modalPassword.type === 'password') {
+        els.modalPassword.type = 'text';
+        this.textContent = '隐藏';
+      } else {
+        els.modalPassword.type = 'password';
+        this.textContent = '显示';
+      }
+    });
+    $('modal-gen-fill').addEventListener('click', function() {
+      // 直接在表单中生成密码
+      var len = parseInt($('gen-length').value, 10);
+      var upper = $('gen-upper').checked;
+      var lower = $('gen-lower').checked;
+      var digits = $('gen-digits').checked;
+      var symbols = $('gen-symbols').checked;
+      if (!upper && !lower && !digits && !symbols) {
+        showToast('请至少选择一种字符类型');
+        return;
+      }
+      var pwd = generatePassword(len, upper, lower, digits, symbols);
+      els.modalPassword.value = pwd;
+      els.modalPassword.type = 'text';
+      els.modalTogglePwd.textContent = '隐藏';
+    });
+
+    // 表单回车提交
+    $('modal-form').addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') submitForm();
+      if (e.key === 'Escape') closeModal('modal-form');
+    });
+
+    // 密码生成器弹窗
+    var genLength = $('gen-length');
+    genLength.addEventListener('input', function() {
+      $('gen-length-val').textContent = this.value;
+    });
+    $('gen-generate').addEventListener('click', genAndFill);
+    $('gen-copy').addEventListener('click', genAndCopy);
+    $('gen-use').addEventListener('click', useGeneratedPassword);
+    $('modal-cancel-gen').addEventListener('click', function() { closeModal('modal-gen'); });
+    $('modal-gen').addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeModal('modal-gen');
+    });
+
+    // 确认弹窗
+    $('confirm-yes').addEventListener('click', function() {
+      if (confirmCallback) confirmCallback();
+      closeModal('modal-confirm');
+      confirmCallback = null;
+    });
+    $('confirm-no').addEventListener('click', function() {
+      closeModal('modal-confirm');
+      confirmCallback = null;
+    });
+    $('modal-confirm').addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { closeModal('modal-confirm'); confirmCallback = null; }
+    });
+
+    // 导出
+    $('btn-export').addEventListener('click', function() {
+      Store.exportJSON(State.data);
+    });
+
+    // 导入
+    $('btn-import').addEventListener('click', function() {
+      $('import-file').click();
+    });
+    $('import-file').addEventListener('change', handleImport);
+
+    // 打开独立密码生成器
+    $('btn-open-gen').addEventListener('click', function() {
+      openModal('modal-gen');
+      genAndFill();
+    });
+
+    // 手机端返回按钮
+    $('btn-back').addEventListener('click', function() {
+      State.switchView('list');
+    });
+
+    // 弹窗点击背景关闭
+    document.querySelectorAll('.modal-overlay').forEach(function(overlay) {
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) {
+          closeModal(overlay.id);
+          if (overlay.id === 'modal-confirm') confirmCallback = null;
+        }
+      });
+    });
+
+    // 全局键盘快捷键
+    document.addEventListener('keydown', function(e) {
+      // Ctrl+N 添加
+      if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+        e.preventDefault();
+        openAddModal();
+      }
+      // Ctrl+F 聚焦搜索
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+        e.preventDefault();
+        els.searchInput.focus();
+      }
+      // Escape 关闭弹窗
+      if (e.key === 'Escape') {
+        closeAllModals();
+        confirmCallback = null;
+      }
+    });
+
+    // 窗口大小变化时重新渲染视图
+    var resizeDebounce;
+    window.addEventListener('resize', function() {
+      clearTimeout(resizeDebounce);
+      resizeDebounce = setTimeout(function() { State.notify(); }, 150);
+    });
+
+    // 跨标签页同步
+    window.addEventListener('storage', function(e) {
+      if (e.key === Store.KEY && e.newValue) {
+        try {
+          State.data = JSON.parse(e.newValue);
+          State.notify();
+        } catch(err) {}
+      }
+    });
+
+    // === PWA 安装按钮 ===
+    var deferredPrompt = null;
+    var installBtn = $('btn-install');
+
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = '';
+    });
+
+    installBtn.addEventListener('click', function() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function(result) {
+        if (result.outcome === 'accepted') {
+          installBtn.style.display = 'none';
+          deferredPrompt = null;
+          showToast('正在安装到桌面...');
+        }
+      });
+    });
+
+    window.addEventListener('appinstalled', function() {
+      installBtn.style.display = 'none';
+      deferredPrompt = null;
+      showToast('安装完成！可从桌面打开');
+    });
+
+    // 检测是否已经以 PWA 模式运行
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      installBtn.style.display = 'none';
+    }
+  }
+
+  // ==================== 初始化 ====================
+  function init() {
+    bindEvents();
+    State.subscribe(render);
+
+    // 初次渲染后自动选中第一项
+    State.subscribe(function once(state) {
+      var entries = state.getFilteredEntries();
+      if (entries.length > 0 && !state.selectedId) {
+        state.selectedId = entries[0].id;
+        state.notify();
+      }
+      State._listeners = State._listeners.filter(function(f) { return f !== once; });
+    });
+
+    State.notify();
+
+    // 自动聚焦搜索栏
+    if (State.data.entries.length > 0) {
+      els.searchInput.focus();
+    }
+
+    // === 注册 Service Worker（PWA 离线支持） ===
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js')
+        .then(function(reg) {
+          console.log('Service Worker 已注册:', reg.scope);
+          // 检测到更新时自动刷新
+          reg.addEventListener('updatefound', function() {
+            var newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', function() {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                showToast('发现新版本，刷新页面即可更新', 4000);
+              }
+            });
+          });
+        })
+        .catch(function(err) {
+          console.log('Service Worker 注册失败（可能因 file:// 协议）:', err);
+        });
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
